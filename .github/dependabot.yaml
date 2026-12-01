@@ -3,23 +3,31 @@ updates:
     open-pull-requests-limit: 100
     package-ecosystem: gomod
     schedule:
-      day: saturday
       interval: weekly
+    groups:
+      gomod-minor-patch:
+        update-types:
+          - minor
+          - patch
   - directory: /
     open-pull-requests-limit: 100
     package-ecosystem: github-actions
     schedule:
-      day: saturday
       interval: weekly
+    groups:
+      github-actions-minor-patch:
+        update-types:
+          - minor
+          - patch
   - directory: /
     ignore:
-      - dependency-name: php-*
-        update-types:
-          - version-update:semver-major
-          - version-update:semver-minor
     open-pull-requests-limit: 100
     package-ecosystem: docker
     schedule:
-      day: saturday
       interval: weekly
+    groups:
+      docker-minor-patch:
+        update-types:
+          - minor
+          - patch
 version: 2
