@@ -18,6 +18,8 @@ type memoryStore struct {
 	zones       map[string]string
 	records     map[string]map[string]storedRecord
 	failRecords map[string]error
+	failCreate  map[string]error
+	failUpdate  map[string]error
 
 	created []string
 	updated []string
@@ -31,6 +33,8 @@ func newMemoryStore() *memoryStore {
 		zones:       make(map[string]string),
 		records:     make(map[string]map[string]storedRecord),
 		failRecords: make(map[string]error),
+		failCreate:  make(map[string]error),
+		failUpdate:  make(map[string]error),
 	}
 }
 
@@ -60,6 +64,9 @@ func (m *memoryStore) GetRecord(ctx context.Context, zoneID, name string) (strin
 }
 
 func (m *memoryStore) CreateRecord(ctx context.Context, zoneID, name, ip string, ttl int) error {
+	if err, ok := m.failCreate[name]; ok {
+		return err
+	}
 	if m.records[zoneID] == nil {
 		m.records[zoneID] = make(map[string]storedRecord)
 	}
@@ -69,6 +76,9 @@ func (m *memoryStore) CreateRecord(ctx context.Context, zoneID, name, ip string,
 }
 
 func (m *memoryStore) UpdateRecord(ctx context.Context, zoneID, recordID, name, ip string) error {
+	if err, ok := m.failUpdate[name]; ok {
+		return err
+	}
 	rec := m.records[zoneID][name]
 	rec.content = ip
 	m.records[zoneID][name] = rec
@@ -130,6 +140,34 @@ func TestSyncerSync(t *testing.T) {
 
 		if got := store.records["zone-ok"]["healthy.ok.com"]; got.content != "203.0.113.20" {
 			t.Fatalf("healthy record not synced despite best-effort: %+v", got)
+		}
+	})
+
+	t.Run("propagates create and update errors while continuing remaining records", func(t *testing.T) {
+		store := newMemoryStore()
+		store.zones["example.com"] = "zone-1"
+		store.records["zone-1"] = map[string]storedRecord{
+			"drifted.example.com": {id: "r1", content: "198.51.100.1", ttl: 300},
+		}
+		createErr := errors.New("create denied")
+		updateErr := errors.New("update denied")
+		store.failCreate["new.example.com"] = createErr
+		store.failUpdate["drifted.example.com"] = updateErr
+
+		syncer := NewSyncer(store, 2*time.Second, 300)
+		zones := []Zone{
+			{Name: "example.com", Subdomains: []string{"new", "drifted", "ok"}},
+		}
+
+		err := syncer.Sync(context.Background(), zones, "203.0.113.30")
+		if !errors.Is(err, createErr) {
+			t.Fatalf("Sync() error = %v, want to wrap %v", err, createErr)
+		}
+		if !errors.Is(err, updateErr) {
+			t.Fatalf("Sync() error = %v, want to wrap %v", err, updateErr)
+		}
+		if got := store.records["zone-1"]["ok.example.com"]; got.content != "203.0.113.30" {
+			t.Fatalf("ok record not created despite sibling failures: %+v", got)
 		}
 	})
 }

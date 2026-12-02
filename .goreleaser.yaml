@@ -1,0 +1,112 @@
+version: 2
+
+project_name: cloudflare-dyndns
+
+dist: dist
+
+builds:
+  - id: cloudflare-dyndns
+    dir: source
+    main: .
+    binary: cloudflare-dyndns
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .Date }}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+      - arm
+    goarm:
+      - "6"
+      - "7"
+    ignore:
+      - goos: darwin
+        goarch: arm
+      - goos: windows
+        goarch: arm
+      - goos: windows
+        goarch: arm64
+
+archives:
+  - id: cloudflare-dyndns
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ if eq .Os "darwin" }}macos{{ else }}{{ .Os }}{{ end }}_{{ .Arch }}{{ if .Arm }}v{{ .Arm }}{{ end }}
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+dockers_v2:
+  - id: cloudflare-dyndns
+    ids: [cloudflare-dyndns]
+    dockerfile: Dockerfile
+    extra_files:
+      - LICENSE
+    images:
+      - ghcr.io/sollie/cloudflare-dyndns
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .IsSnapshot }}{{ if not .Prerelease }}latest{{ end }}{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+      - linux/arm/v6
+      - linux/arm/v7
+    labels:
+      org.opencontainers.image.source: https://github.com/sollie/cloudflare-dyndns
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .Date }}"
+
+brews:
+  - name: cloudflare-dyndns
+    ids: [cloudflare-dyndns]
+    directory: Formula
+    homepage: https://github.com/sollie/cloudflare-dyndns
+    description: Update Cloudflare DNS A records with your current WAN IP address
+    license: Apache-2.0
+    skip_upload: auto
+    repository:
+      owner: sollie
+      name: homebrew-tap
+      token: "{{ .Env.TAP_TOKEN }}"
+    commit_author:
+      name: cloudflare-dyndns release
+      email: noreply@github.com
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/cloudflare-dyndns --version")
+
+changelog:
+  sort: asc
+  use: github
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
+      order: 0
+    - title: Fixes
+      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
+      order: 1
+    - title: Other
+      order: 999
+  filters:
+    exclude:
+      - '^docs(\([[:word:]]+\))??:'
+      - '^test(\([[:word:]]+\))??:'
+      - '^chore(\([[:word:]]+\))??:'
+      - '^ci(\([[:word:]]+\))??:'
+
+release:
+  prerelease: auto
