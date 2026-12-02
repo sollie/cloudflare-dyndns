@@ -40,31 +40,29 @@ This is a **Cloudflare Dynamic DNS updater** written in Go that automatically up
 The application follows a clean, modular architecture:
 
 1. **main.go**: Entry point that orchestrates the flow
+   - Loads configuration via `LoadConfig(os.Getenv)`
    - Initializes logging (JSON format to stdout)
-   - Loads configuration from environment variables
-   - Gets WAN IP via DNS query to 1.1.1.1
-   - Iterates through configured zones/subdomains and updates them
+   - Gets WAN IP via DNS query to 1.1.1.1 with per-operation timeout
+   - Runs `updater.Syncer.Sync` across all configured zones/subdomains and exits non-zero if any fail
 
 2. **config.go**: Configuration management
-   - Loads environment variables on init()
-   - Validates domain and subdomain format with regex
-   - Supports multiple zones (CFDD_ZONE_1, CFDD_ZONE_2, etc.)
-   - Fails fast if required config is missing
+   - Explicit `LoadConfig(getenv func(string) string) (Config, error)` loader (no `init()` globals)
+   - Validates zone/subdomain format with precompiled regexes and positive integer timeout/TTL
+   - Supports multiple zones (`CFDD_ZONE_1`, `CFDD_ZONE_2`, etc.) and fails fast on incomplete pairs
 
-3. **cloudflare/client.go**: Cloudflare API wrapper
-   - Implements DNSClient interface
-   - Methods: GetZoneID, GetRecord, CreateRecord, UpdateRecord
-   - Uses official cloudflare-go SDK v0.116.0
+3. **cloudflare/client.go**: Cloudflare adapter
+   - Concrete `*Client` satisfying `updater.RecordStore` structurally
+   - Methods: `GetZoneID`, `GetRecord` (`Type: "A"`), `CreateRecord`, `UpdateRecord`
+   - Uses official cloudflare-go SDK
 
 4. **dns/resolver.go**: WAN IP resolution
-   - Queries whoami.cloudflare via 1.1.1.1 DNS
-   - Uses TXT record in CHAOS class
-   - Validates returned IP format
+   - Concrete `*Resolver` querying `whoami.cloudflare` over UDP with `context.Context` timeout
+   - Uses TXT record in CHAOS class and validates returned IP format
 
-5. **updater/service.go**: DNS update logic
-   - Creates record if it doesn't exist
-   - Updates only if IP changed (no-op if already correct)
-   - Uses context with configurable timeout
+5. **updater/service.go**: DNS Sync module
+   - Owns the consumer-side `RecordStore` seam, zone lookup, subdomain iteration, and per-operation timeouts
+   - Creates missing `A` records, updates drifted ones, no-ops when unchanged
+   - Best-effort across zones/subdomains, returning aggregated errors via `errors.Join`
 
 ## Building and Testing
 
@@ -120,15 +118,9 @@ Note: This may add indirect dependencies like testify, go-cmp, yaml.v3 to go.sum
 **Run tests:**
 ```bash
 cd source
-go test ./...
+go test -v ./...
 ```
-Current status: No test files exist. Output will be:
-```
-?   	github.com/sollie/cloudflare-dyndns	[no test files]
-?   	github.com/sollie/cloudflare-dyndns/cloudflare	[no test files]
-?   	github.com/sollie/cloudflare-dyndns/dns	[no test files]
-?   	github.com/sollie/cloudflare-dyndns/updater	[no test files]
-```
+Tests cover `LoadConfig` (`config_test.go`), `dns.Resolver` against a local UDP server (`dns/resolver_test.go`), and `updater.Syncer` against an in-memory `RecordStore` (`updater/service_test.go`).
 
 ### Linting and Code Quality
 
