@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,47 +16,41 @@ var (
 )
 
 func main() {
-	opts := &slog.HandlerOptions{
-		AddSource: false,
-		Level:     config.LogLevel,
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelWarn,
+	})))
+
+	cfg, err := LoadConfig(os.Getenv)
+	if err != nil {
+		slog.Error(fmt.Sprintf("Configuration failed: %v", err))
+		os.Exit(1)
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, opts))
-	slog.SetDefault(logger)
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		AddSource: false,
+		Level:     cfg.LogLevel,
+	})))
 
 	slog.Info(os.Args[0] + " version " + version)
 
-	resolver := dns.NewResolver("1.1.1.1", "whoami.cloudflare")
-	wanip, err := resolver.GetWANIP()
+	resolver := dns.NewResolver("1.1.1.1:53", "whoami.cloudflare")
+	wanCtx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
+	wanIP, err := resolver.GetWANIP(wanCtx)
+	cancel()
 	if err != nil {
 		slog.Error(fmt.Sprintf("Failed to get WAN IP: %v", err))
 		os.Exit(1)
 	}
-	slog.Info("WAN IP: " + wanip)
+	slog.Info("WAN IP: " + wanIP)
 
-	cfClient, err := cloudflare.NewClient(config.Token)
+	cfClient, err := cloudflare.NewClient(cfg.Token)
 	if err != nil {
 		slog.Error(fmt.Sprintf("Failed to initialize Cloudflare client: %v", err))
 		os.Exit(1)
 	}
 
-	updateService := updater.NewService(cfClient, config.Timeout, config.TTL)
-
-	for _, domain := range config.Domains {
-		zoneID, err := cfClient.GetZoneID(domain.Zone)
-		if err != nil {
-			slog.Error(fmt.Sprintf("Failed to get zone ID for %s: %v", domain.Zone, err))
-			continue
-		}
-
-		for _, subdomain := range domain.Subdomains {
-			recordName := subdomain + "." + domain.Zone
-			err := updateService.UpdateSubdomain(zoneID, subdomain, domain.Zone, wanip)
-			if err != nil {
-				slog.Error(fmt.Sprintf("Failed to update record %s: %v", recordName, err))
-			} else {
-				slog.Debug(fmt.Sprintf("Successfully processed record %s", recordName))
-			}
-		}
+	syncer := updater.NewSyncer(cfClient, cfg.Timeout, cfg.TTL)
+	if err := syncer.Sync(context.Background(), cfg.Zones, wanIP); err != nil {
+		os.Exit(1)
 	}
 }

@@ -28,7 +28,9 @@ In v1, the configuration is done using environment variables.
 
 ### Optional Environment Variables
 
-- `CFDD_LOGLEVEL`: The log level. Default is `Info`.
+- `CFDD_LOG_LEVEL`: The log level (`debug`, `info`, `warn`, `error`). Default is `warn`.
+- `CFDD_TIMEOUT_SECONDS`: Per-operation timeout in seconds (positive integer). Default is `5`.
+- `CFDD_TTL`: DNS record TTL in seconds (positive integer). Default is `300`.
 - `CFDD_ZONE_N`: Additional zones you want to update.
 - `CFDD_SUBDOMAINS_N`: Additional subdomains you want to update. Separate multiple subdomains with a comma.
 
@@ -38,7 +40,7 @@ In v1, the configuration is done using environment variables.
 export CFDD_TOKEN="your_cloudflare_api_token"
 export CFDD_ZONE_1="example.com"
 export CFDD_SUBDOMAINS_1="www,api"
-export CFDD_LOGLEVEL="Debug"
+export CFDD_LOG_LEVEL="debug"
 ```
 
 ## Running the Application
@@ -46,7 +48,7 @@ export CFDD_LOGLEVEL="Debug"
 To run the application, use the following command:
 
 ```sh
-docker run -e CFDD_TOKEN -e CFDD_ZONE_1 -e CFDD_SUBDOMAINS_1 -e CFDD_LOGLEVEL ghcr.io/sollie/cloudflare-dyndns:latest
+docker run -e CFDD_TOKEN -e CFDD_ZONE_1 -e CFDD_SUBDOMAINS_1 -e CFDD_LOG_LEVEL ghcr.io/sollie/cloudflare-dyndns:latest
 ```
 
 ## Contributing

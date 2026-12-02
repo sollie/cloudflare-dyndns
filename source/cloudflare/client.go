@@ -7,18 +7,11 @@ import (
 	"github.com/cloudflare/cloudflare-go"
 )
 
-type DNSClient interface {
-	GetZoneID(domain string) (string, error)
-	GetRecord(ctx context.Context, zoneID, recordName string) (cloudflare.DNSRecord, error)
-	CreateRecord(ctx context.Context, zoneID, recordType, hostname, content string, ttl int) (cloudflare.DNSRecord, error)
-	UpdateRecord(ctx context.Context, zoneID, recordID, hostname, content string) error
-}
-
 type Client struct {
 	api *cloudflare.API
 }
 
-func NewClient(token string) (DNSClient, error) {
+func NewClient(token string) (*Client, error) {
 	api, err := cloudflare.NewWithAPIToken(token)
 	if err != nil {
 		return nil, err
@@ -27,64 +20,65 @@ func NewClient(token string) (DNSClient, error) {
 	return &Client{api: api}, nil
 }
 
-func (c *Client) GetZoneID(domain string) (string, error) {
-	zones, err := c.api.ListZones(context.Background(), domain)
+func (c *Client) GetZoneID(ctx context.Context, zone string) (string, error) {
+	zones, err := c.api.ListZones(ctx, zone)
 	if err != nil {
 		return "", err
 	}
 
-	for _, zone := range zones {
-		if zone.Name == domain {
-			return zone.ID, nil
+	for _, z := range zones {
+		if z.Name == zone {
+			return z.ID, nil
 		}
 	}
 
-	return "", fmt.Errorf("zone not found: %s", domain)
+	return "", fmt.Errorf("zone not found: %s", zone)
 }
 
-func (c *Client) GetRecord(ctx context.Context, zoneID string, recordName string) (cloudflare.DNSRecord, error) {
+func (c *Client) GetRecord(ctx context.Context, zoneID, name string) (string, string, bool, error) {
 	zone := cloudflare.ZoneIdentifier(zoneID)
-	records, _, err := c.api.ListDNSRecords(ctx, zone, cloudflare.ListDNSRecordsParams{Name: recordName})
+	records, _, err := c.api.ListDNSRecords(ctx, zone, cloudflare.ListDNSRecordsParams{
+		Name: name,
+		Type: "A",
+	})
 	if err != nil {
-		return cloudflare.DNSRecord{}, err
+		return "", "", false, err
 	}
 
 	if len(records) == 0 {
-		return cloudflare.DNSRecord{}, fmt.Errorf("record not found")
+		return "", "", false, nil
 	}
 
-	return records[0], nil
+	return records[0].ID, records[0].Content, true, nil
 }
 
-func (c *Client) CreateRecord(ctx context.Context, zoneID, recordType, hostname, content string, ttl int) (cloudflare.DNSRecord, error) {
+func (c *Client) CreateRecord(ctx context.Context, zoneID, name, ip string, ttl int) error {
 	createParams := cloudflare.CreateDNSRecordParams{
-		ID:      zoneID,
-		Type:    recordType,
-		Name:    hostname,
-		Content: content,
+		Type:    "A",
+		Name:    name,
+		Content: ip,
 		TTL:     ttl,
 	}
 
 	zone := cloudflare.ZoneIdentifier(zoneID)
-	record, err := c.api.CreateDNSRecord(ctx, zone, createParams)
-	if err != nil {
-		return cloudflare.DNSRecord{}, fmt.Errorf("failed to create DNS record: %w", err)
+	if _, err := c.api.CreateDNSRecord(ctx, zone, createParams); err != nil {
+		return fmt.Errorf("failed to create DNS record: %w", err)
 	}
 
-	return record, nil
+	return nil
 }
 
-func (c *Client) UpdateRecord(ctx context.Context, zoneID, recordID, hostname, content string) error {
+func (c *Client) UpdateRecord(ctx context.Context, zoneID, recordID, name, ip string) error {
 	updateParams := cloudflare.UpdateDNSRecordParams{
 		ID:      recordID,
-		Name:    hostname,
-		Content: content,
+		Name:    name,
+		Content: ip,
 	}
 
 	zone := cloudflare.ZoneIdentifier(zoneID)
-	_, err := c.api.UpdateDNSRecord(ctx, zone, updateParams)
-	if err != nil {
+	if _, err := c.api.UpdateDNSRecord(ctx, zone, updateParams); err != nil {
 		return fmt.Errorf("failed to update DNS record: %w", err)
 	}
+
 	return nil
 }

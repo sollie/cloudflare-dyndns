@@ -1,39 +1,36 @@
 package dns
 
 import (
+	"context"
 	"fmt"
 	"net"
 
 	"github.com/miekg/dns"
 )
 
-type WanIPResolver interface {
-	GetWANIP() (string, error)
-}
-
 type Resolver struct {
-	server string
+	addr   string
 	target string
 }
 
-func NewResolver(server, target string) WanIPResolver {
+func NewResolver(addr, target string) *Resolver {
 	return &Resolver{
-		server: server,
+		addr:   addr,
 		target: target,
 	}
 }
 
-func (r *Resolver) GetWANIP() (string, error) {
+func (r *Resolver) GetWANIP(ctx context.Context) (string, error) {
 	m := new(dns.Msg)
 	m.Id = dns.Id()
 	m.RecursionDesired = true
-	m.Question = make([]dns.Question, 1)
-	m.Question[0] = dns.Question{Name: r.target + ".", Qtype: dns.TypeTXT, Qclass: dns.ClassCHAOS}
+	m.Question = []dns.Question{
+		{Name: r.target + ".", Qtype: dns.TypeTXT, Qclass: dns.ClassCHAOS},
+	}
 
-	c := dns.Client{}
-	c.Net = "udp4"
+	c := dns.Client{Net: "udp4"}
 
-	resp, _, err := c.Exchange(m, r.server+":53")
+	resp, _, err := c.ExchangeContext(ctx, m, r.addr)
 	if err != nil {
 		return "", fmt.Errorf("DNS exchange failed: %w", err)
 	}
