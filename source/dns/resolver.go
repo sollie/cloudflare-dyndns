@@ -54,8 +54,9 @@ func (r *Resolver) GetWANIP(ctx context.Context) (string, error) {
 
 	ip := txtRecord.Txt[0]
 
-	if net.ParseIP(ip) == nil {
-		return "", fmt.Errorf("invalid IP address format: %s", ip)
+	parsed := net.ParseIP(ip)
+	if parsed == nil || parsed.To4() == nil {
+		return "", fmt.Errorf("invalid IPv4 address format: %s", ip)
 	}
 
 	return ip, nil

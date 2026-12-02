@@ -1,21 +1,13 @@
-FROM golang:1.27.4-alpine AS builder
+# Used by GoReleaser (dockers_v2): the build context holds the prebuilt binary
+# per platform under $TARGETPLATFORM/.
+FROM --platform=$BUILDPLATFORM alpine:3.24.4 AS certs
+RUN apk add --no-cache ca-certificates tzdata
 
-WORKDIR /builder
-RUN apk update && apk --no-cache add ca-certificates tzdata
-
-COPY source /builder
-RUN CGO_ENABLED=0 go build -o cloudflare-dyndns
-
-FROM ghcr.io/sollie/docker-upx:v5.2.0 AS upx
-WORKDIR /upx
-COPY --from=builder /builder/cloudflare-dyndns /upx/cloudflare-dyndns
-RUN upx --best cloudflare-dyndns
-
-FROM scratch AS final
-COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-
-WORKDIR /app
-COPY --from=upx /upx/cloudflare-dyndns /app/
-
-ENTRYPOINT ["/app/cloudflare-dyndns"]
+FROM scratch
+ARG TARGETPLATFORM
+COPY --from=certs /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY LICENSE /usr/share/licenses/cloudflare-dyndns/LICENSE
+COPY $TARGETPLATFORM/cloudflare-dyndns /cloudflare-dyndns
+USER 65532:65532
+ENTRYPOINT ["/cloudflare-dyndns"]

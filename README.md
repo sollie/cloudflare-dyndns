@@ -10,10 +10,28 @@ Set the IP for a hostname to your current WAN IP on a domain hosted on Cloudflar
 
 ## Installation
 
-Clone and build in `/source`, or download a docker image from [ghcr.io](https://github.com/sollie/cloudflare-dyndns/pkgs/container/cloudflare-dyndns), using:
+### Homebrew
+
+```sh
+brew install sollie/tap/cloudflare-dyndns
+```
+
+### Docker
+
+Download a multi-arch container image from [ghcr.io](https://github.com/sollie/cloudflare-dyndns/pkgs/container/cloudflare-dyndns):
 
 ```sh
 docker pull ghcr.io/sollie/cloudflare-dyndns:latest
+```
+
+### Prebuilt binaries / Source
+
+Prebuilt archives are published on the [GitHub Releases](https://github.com/sollie/cloudflare-dyndns/releases) page, or clone and build in `source/`.
+
+Check the installed version with:
+
+```sh
+cloudflare-dyndns --version
 ```
 
 ## Configuration

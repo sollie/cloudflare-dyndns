@@ -124,6 +124,52 @@ func TestResolverGetWANIP(t *testing.T) {
 		}
 	})
 
+	t.Run("errors on empty TXT strings", func(t *testing.T) {
+		addr := startTestDNSServer(t, func(w mdns.ResponseWriter, r *mdns.Msg) {
+			resp := new(mdns.Msg)
+			resp.SetReply(r)
+			resp.Answer = []mdns.RR{
+				&mdns.TXT{
+					Hdr: mdns.RR_Header{
+						Name:   r.Question[0].Name,
+						Rrtype: mdns.TypeTXT,
+						Class:  mdns.ClassCHAOS,
+					},
+					Txt: nil,
+				},
+			}
+			_ = w.WriteMsg(resp)
+		})
+
+		resolver := NewResolver(addr, "whoami.cloudflare")
+		if _, err := resolver.GetWANIP(context.Background()); err == nil {
+			t.Fatal("GetWANIP() expected error for empty TXT record, got nil")
+		}
+	})
+
+	t.Run("errors on IPv6 address in TXT", func(t *testing.T) {
+		addr := startTestDNSServer(t, func(w mdns.ResponseWriter, r *mdns.Msg) {
+			resp := new(mdns.Msg)
+			resp.SetReply(r)
+			resp.Answer = []mdns.RR{
+				&mdns.TXT{
+					Hdr: mdns.RR_Header{
+						Name:   r.Question[0].Name,
+						Rrtype: mdns.TypeTXT,
+						Class:  mdns.ClassCHAOS,
+					},
+					Txt: []string{"2001:db8::1"},
+				},
+			}
+			_ = w.WriteMsg(resp)
+		})
+
+		resolver := NewResolver(addr, "whoami.cloudflare")
+		if _, err := resolver.GetWANIP(context.Background()); err == nil {
+			t.Fatal("GetWANIP() expected error for IPv6 address, got nil")
+		}
+	})
+
 	t.Run("honors context deadline", func(t *testing.T) {
 		addr := startTestDNSServer(t, func(w mdns.ResponseWriter, r *mdns.Msg) {
 			time.Sleep(250 * time.Millisecond)
