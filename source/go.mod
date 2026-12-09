@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/cloudflare/cloudflare-go v0.119.0
-	github.com/miekg/dns v1.1.73
+	github.com/miekg/dns v1.1.74
 )
 
 require (
