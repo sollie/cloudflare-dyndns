@@ -1,6 +1,6 @@
 # Used by GoReleaser (dockers_v2): the build context holds the prebuilt binary
 # per platform under $TARGETPLATFORM/.
-FROM --platform=$BUILDPLATFORM alpine:3.24.4 AS certs
+FROM --platform=$BUILDPLATFORM alpine:3.25.0 AS certs
 RUN apk add --no-cache ca-certificates tzdata
 
 FROM scratch
